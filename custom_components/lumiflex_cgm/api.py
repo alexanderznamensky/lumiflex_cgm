@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import math
 from datetime import datetime, timezone, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -112,13 +111,18 @@ def parse_sensor_life(start_up_time: str | None, lifetime_days: Any) -> dict[str
 
     expiration_local = start + timedelta(days=total_days)
     expiration_utc = expiration_local.astimezone(timezone.utc)
-    remaining_seconds = (expiration_local - datetime.now(TZ_MSK)).total_seconds()
+    now_local = datetime.now(TZ_MSK)
+    remaining_seconds = (expiration_local - now_local).total_seconds()
+
+    # Count calendar days until the replacement date. This keeps the initial
+    # value equal to the configured lifetime and returns 0 on the replacement
+    # date, even if several hours remain until the exact expiration time.
+    calendar_days_left = (expiration_local.date() - now_local.date()).days
 
     result.update({
         "sensor_expiration_time_iso_local": expiration_local.isoformat(timespec="seconds"),
         "sensor_expiration_time_iso_utc": expiration_utc.isoformat(timespec="seconds").replace("+00:00", "Z"),
-        # LumiFlex UI shows full days rounded up: 9d 22h => 10 days.
-        "sensor_days_left": max(0, math.ceil(remaining_seconds / 86400)),
+        "sensor_days_left": max(0, calendar_days_left),
         "sensor_expired": remaining_seconds <= 0,
     })
     return result
